@@ -1,5 +1,6 @@
 import json
 
+from radio.air.notice import registered_notice_span
 from radio.mix.loadout import freeze_load_frame
 from radio.transport import BusinessError, encode, fields, invalid, text
 
@@ -15,8 +16,12 @@ def load(store, payload):
 
     loaded = []
     with store.write_transaction() as database:
+        notice_span = registered_notice_span(database, program)
         for frame in frames:
             beat = frame.stems.beat
+            if notice_span is not None and beat in notice_span:
+                raise BusinessError(409, 'notice_beat',
+                                    'Beat is reserved for an accepted notice', beat=beat)
             document = encode(frame.payload())
             old = database.execute('SELECT frame, confirmation FROM air_frames WHERE program = ? AND beat = ?',
                                    (program, beat)).fetchone()

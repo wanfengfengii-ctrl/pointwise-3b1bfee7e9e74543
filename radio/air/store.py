@@ -31,6 +31,16 @@ class AirStore:
                 )
             ''')
             database.execute('''
+                CREATE TABLE IF NOT EXISTS air_notice_parts (
+                    program TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    beat INTEGER NOT NULL,
+                    part TEXT NOT NULL,
+                    confirmation TEXT NOT NULL,
+                    PRIMARY KEY (program, role)
+                )
+            ''')
+            database.execute('''
                 CREATE INDEX IF NOT EXISTS air_stops_occurrence
                 ON air_stops (program, revision, label)
             ''')

@@ -2,6 +2,7 @@ from dataclasses import asdict
 
 from radio.air.buffer import load
 from radio.air.cue_stop import stop
+from radio.air.notice import notice_load
 from radio.air.playhead import advance
 from radio.air.receipts import get_receipt
 from radio.air.store import AirStore
@@ -13,6 +14,8 @@ class AirHandler(JsonHandler):
     def route(self, path, payload):
         if path == '/load':
             return 200, load(self.store, payload)
+        if path == '/notice-load':
+            return 200, notice_load(self.store, payload)
         if path == '/advance':
             return 200, advance(self.store, payload)
         if path == '/stop':

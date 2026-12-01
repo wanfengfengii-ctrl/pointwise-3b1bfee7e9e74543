@@ -3,7 +3,7 @@ from dataclasses import asdict
 from radio.materials.intake import register_asset
 from radio.materials.library import AssetLibrary
 from radio.materials.retirement import retire_asset
-from radio.mix.loadout import build_load_frames
+from radio.mix.loadout import build_frame_package
 from radio.mix.preview import preview
 from radio.rundown.publication import publish
 from radio.rundown.store import RundownStore
@@ -37,8 +37,13 @@ class StudioHandler(JsonHandler):
         selected = tuple(payload[key] for key in RANGE_FIELDS)
         if path == '/preview':
             return 200, {'beats': [asdict(beat) for beat in preview(self.rundowns, *selected)]}
-        frames = build_load_frames(self.rundowns, *selected)
+        frames, notice_parts = build_frame_package(self.rundowns, *selected)
         load_request = {'program': payload['program'], 'frames': [frame.payload() for frame in frames]}
+        if notice_parts:
+            if path == '/loadout':
+                raise BusinessError(409, 'notice_loadout',
+                                    'Loadout cannot cover notice beats; deliver notice parts from /frames')
+            load_request['notice_parts'] = list(notice_parts)
         if path == '/loadout':
             return send_loadout(payload['air_port'], load_request)
         return 200, load_request

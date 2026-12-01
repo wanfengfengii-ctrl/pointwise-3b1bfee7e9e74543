@@ -15,6 +15,8 @@ def publish(store, payload):
                 raise BusinessError(409, 'revision_conflict', 'Revision already names a different rundown')
             return old
         occurrences = bind_occurrences(draft)
+        if draft.notice is not None and store.program_has_notice(database, draft.program):
+            raise BusinessError(409, 'notice_conflict', 'Program already has a published notice')
         assets = {}
         for beat in draft.beats:
             for reference in (beat.host, beat.cue):
@@ -24,6 +26,17 @@ def publish(store, payload):
                     assets[reference.asset] = library.require_referenceable(database, reference.asset)
                 if reference.index >= len(assets[reference.asset].samples):
                     raise invalid(f'Beat {beat.beat} references a sample outside its asset')
+        if draft.notice is not None:
+            notice = draft.notice
+            reference = notice.withdrawal_tail
+            if reference.asset not in assets:
+                assets[reference.asset] = library.require_referenceable(database, reference.asset)
+            if reference.index >= len(assets[reference.asset].samples):
+                raise invalid('The notice withdrawal tail references a sample outside its asset')
+            cue_assets = {beat.occurrence: beat.cue.asset for beat in draft.beats
+                          if beat.cue is not None}
+            if reference.asset == cue_assets[notice.occurrence]:
+                raise invalid('The notice withdrawal tail must be independent of the occurrence')
         frozen = FrozenRundown(draft, occurrences)
         store.save(database, frozen)
         return frozen

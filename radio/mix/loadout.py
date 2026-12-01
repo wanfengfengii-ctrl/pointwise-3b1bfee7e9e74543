@@ -18,11 +18,44 @@ class LoadFrame:
         return {'program': self.stems.program, 'revision': self.stems.revision, 'beat': self.stems.beat}
 
 
-def build_load_frames(store, program, revision, start, end):
+def build_frame_package(store, program, revision, start, end):
     with transaction(store.path, read_only=True) as database:
         frozen, beats = get_frozen_range(store, database, program, revision, start, end)
-        return tuple(LoadFrame(stems) for stems in resolve_stems(AssetLibrary(store.path), database,
-                                                                 frozen, beats))
+        library = AssetLibrary(store.path)
+        stems = resolve_stems(library, database, frozen, beats)
+        notice = frozen.draft.notice
+        if notice is None:
+            return tuple(LoadFrame(item) for item in stems), ()
+        notice_beats = {notice.opening_beat, notice.opening_beat + 1}
+        ordinary = tuple(LoadFrame(item) for item in stems if item.beat not in notice_beats)
+        return ordinary, _notice_parts(frozen, library, database,
+                                       {item.beat: item for item in stems})
+
+
+def _notice_parts(frozen, library, database, stems_by_beat):
+    notice = frozen.draft.notice
+    base = {'program': frozen.draft.program, 'revision': frozen.draft.revision,
+            'notice_id': notice.notice_id}
+    parts = []
+    opening = stems_by_beat.get(notice.opening_beat)
+    if opening is not None:
+        parts.append({**base, 'role': 'opening', 'beat': opening.beat,
+                      'host': asdict(opening.host), 'cue': asdict(opening.cue),
+                      'occurrence': asdict(opening.occurrence)})
+    tail = stems_by_beat.get(notice.opening_beat + 1)
+    if tail is not None:
+        parts.append({**base, 'role': 'original_tail', 'beat': tail.beat,
+                      'host': asdict(tail.host), 'cue': asdict(tail.cue),
+                      'occurrence': asdict(tail.occurrence)})
+        reference = notice.withdrawal_tail
+        asset = library.get(database, reference.asset)
+        if asset is None:
+            raise RuntimeError('Frozen rundown lost a referenced asset')
+        withdrawal = SourceSample(asset.asset, asset.origin, reference.index,
+                                  asset.samples[reference.index])
+        parts.append({**base, 'role': 'withdrawal_tail', 'beat': tail.beat,
+                      'cue': asdict(withdrawal)})
+    return tuple(parts)
 
 
 def freeze_load_frame(program, payload):
